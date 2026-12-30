@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TickReel UI案</title>
+<!--
+  TickReel の再生 UI 案（2026-12-19、ユーザー承認）。
+  ブラウザで開くと操作できる試作。回路の動きは台本どおりの模擬で、mod の処理とはつながっていない。
+  段 5（画面の端の再生バー）・段 6〜7（表示モード）の見た目と操作の基準にする。
+-->
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#101215;color:#d9dde3;font-family:ui-monospace,"Cascadia Mono",Consolas,"BIZ UDGothic","MS Gothic",monospace;font-size:12px;padding:12px}
+  h1{font-size:14px;font-weight:600;margin-bottom:8px;color:#eef1f5}
+  h1 small{font-weight:400;color:#8b929c;margin-left:8px}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+
+  /* ===== ゲーム画面 ===== */
+  .game{position:relative;width:100%;max-width:1100px;aspect-ratio:16/9;min-height:440px;margin:0 auto;border-radius:8px;overflow:hidden;
+    background:radial-gradient(ellipse at 50% 40%,#2b3a24 0%,#1d2719 60%,#141b12 100%);border:1px solid #262b31;user-select:none}
+  .game.captured{cursor:none}
+  .game.captured .panel{pointer-events:none}
+  .board-wrap{position:absolute;left:50%;top:43%;transform:translate(-50%,-50%);width:54%}
+  .board-wrap svg{width:100%;display:block;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5))}
+  .board-cap{font-size:10px;color:#9aa39a;margin-bottom:3px;display:flex;justify-content:space-between}
+  .cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;opacity:.8;font-size:18px;pointer-events:none}
+  .game:not(.captured) .cross{opacity:.15}
+  .hotbar{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);display:flex;gap:2px;padding:2px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.15)}
+  .hotbar i{width:20px;height:20px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);display:block}
+  .hotbar i.sel{outline:2px solid #fff}
+  .actionbar{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);white-space:nowrap;color:#fff;text-shadow:1px 1px 0 #000;font-size:12px;opacity:0;transition:opacity .25s;pointer-events:none}
+  .actionbar.on{opacity:1}
+
+  /* Tidbit HUD（併用のイメージ） */
+  .shud{position:absolute;top:10px;left:10px;background:rgba(20,22,26,.72);border:1px solid rgba(255,255,255,.1);border-radius:4px;padding:5px 8px;font-size:11px;line-height:1.55;color:#e4e7ea;pointer-events:none}
+  .shud b{color:#9fb6c9;font-weight:400;margin-right:6px}
+  .shud.right{left:auto;right:10px}
+
+  /* 共通パネル */
+  .panel{position:absolute;background:rgba(14,16,20,.86);border:1px solid rgba(255,255,255,.09);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.45);color:#d9dde3}
+  .pos-br{right:10px;bottom:10px}.pos-bl{left:10px;bottom:10px}.pos-tr{right:10px;top:10px}.pos-tl{left:10px;top:10px}
+
+  /* ===== 再生バー ===== */
+  .bar{width:350px;padding:7px 8px 6px;transition:opacity .15s,border-color .15s}
+  .bar.locked{opacity:.78}
+  .bar.live{border-color:rgba(240,180,76,.55)}
+  .row{display:flex;align-items:center;gap:5px}
+  .sp{flex:1}
+  .badge{padding:1px 6px;border-radius:3px;font-size:10.5px;white-space:nowrap}
+  .b-pause{background:#3a3326;color:#f0c674}.b-trace{background:#173a35;color:#5fe0c4}.b-compute{background:#2f2645;color:#c3a2ff}
+  .b-rev{background:#1d3048;color:#7db8ff}.b-rec{background:#41201f;color:#ff8a80}
+  .tick{font-size:13px;color:#fff;letter-spacing:.3px}
+  .dim{color:#8b929c;font-size:10.5px}
+  .ib{padding:2px 5px;border-radius:3px;color:#aeb5bf}
+  .ib:hover{background:rgba(255,255,255,.08);color:#fff}
+  .track{position:relative;height:18px;margin:7px 2px 1px;cursor:pointer;touch-action:none}
+  .track>div{position:absolute;top:6px;height:6px;border-radius:2px}
+  #trBg{left:0;right:0;background:#262a31}
+  #trRec{background:#4a525e}
+  #trPlayed{background:#c08a2e}
+  #trFut{background:repeating-linear-gradient(135deg,#3a3150 0 4px,#262a31 4px 8px)}
+  #trMarks{left:0;right:0;top:0!important;height:18px!important;background:none!important}
+  #trMarks span{position:absolute;top:1px;width:2px;height:4px;border-radius:1px}
+  #trTip{top:2px!important;width:2px;height:14px!important;background:#eef1f5;border-radius:1px}
+  #trKnob{top:2px!important;width:10px;height:14px!important;margin-left:-5px;background:#f0b44c;border:1px solid #fff3;border-radius:3px;box-shadow:0 0 0 2px rgba(0,0,0,.4)}
+  #trGhost{top:2px!important;width:2px;height:14px!important;background:#c3a2ff;display:none}
+  .tl{font-size:10px;color:#7f8792;margin-bottom:4px}
+  .ctrl{gap:2px;margin-top:2px}
+  .cb{width:28px;height:24px;border-radius:4px;display:grid;place-items:center;color:#cfd4da;background:rgba(255,255,255,.04)}
+  .cb:hover{background:rgba(255,255,255,.12);color:#fff}
+  .cb.on{background:#f0b44c;color:#1a1408}
+  .cb svg{width:14px;height:14px;fill:currentColor}
+  .cb:disabled{opacity:.35;cursor:default}
+  .spd{display:flex;align-items:center;gap:1px;margin-left:4px;background:rgba(255,255,255,.04);border-radius:4px;padding:0 2px}
+  .spd span{min-width:52px;text-align:center;font-size:11px;color:#fff}
+  .spd button{width:18px;height:24px;color:#cfd4da}
+  .spd button:hover{color:#fff}
+  .br{height:24px;padding:0 7px;border-radius:4px;background:rgba(195,162,255,.12);color:#c3a2ff;font-size:11px;white-space:nowrap}
+  .br:hover{background:rgba(195,162,255,.25)}
+  .br:disabled{opacity:.3;cursor:default}
+  .chips{flex-wrap:wrap;gap:3px;margin-top:6px}
+  .chip{display:flex;align-items:center;gap:4px;padding:2px 6px;border-radius:10px;font-size:10.5px;background:rgba(255,255,255,.04);color:#7f8792;border:1px solid transparent}
+  .chip i{width:7px;height:7px;border-radius:50%;display:block;opacity:.35}
+  .chip.on{color:#e6e9ed;border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.08)}
+  .chip.on i{opacity:1}
+  .althint{font-size:10px;color:#f0b44c;margin-top:5px;text-align:right}
+  .bar.live .althint{color:#6b737d}
+  .bar.compact{width:auto}
+  .bar.compact .track,.bar.compact .tl,.bar.compact .chips,.bar.compact .hc,.bar.compact .althint{display:none}
+  .bar.compact .ctrl{margin-top:4px}
+
+  .pill{padding:5px 9px;font-size:11px;display:flex;align-items:center;gap:7px;cursor:pointer}
+  .pill .dot{width:8px;height:8px;border-radius:50%;background:#ff5a4e;animation:blink 1.2s infinite}
+  @keyframes blink{50%{opacity:.25}}
+
+  /* ===== 1 tick 内ログ ===== */
+  .log{width:240px;max-height:46%;display:flex;flex-direction:column;bottom:10px;font-size:10.5px}
+  .log.left{left:10px}.log.right{right:10px}
+  .log-h{padding:5px 8px;border-bottom:1px solid rgba(255,255,255,.07);display:flex;align-items:center;gap:6px;cursor:pointer}
+  .log-b{overflow:auto;padding:4px 8px 6px;line-height:1.5}
+  .log.fold .log-b{display:none}
+  .ph{color:#7f8792;margin-top:4px;font-size:10px;border-bottom:1px dashed rgba(255,255,255,.08)}
+  .ev{display:flex;gap:5px}
+  .ev .k{width:14px;text-align:center;flex:none}
+  .ev .c{color:#6b737d;margin-left:auto;flex:none}
+  .warn{background:rgba(255,176,32,.12);color:#ffc14d;border-radius:3px;padding:3px 5px;margin:3px 0}
+  .schl{color:#e8d07a}
+
+  /* ===== 下の説明 ===== */
+  .side{max-width:1100px;margin:12px auto 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+  .card{background:#171a1f;border:1px solid #262b31;border-radius:6px;padding:9px 11px;line-height:1.6}
+  .card h2{font-size:12px;color:#f0c674;margin-bottom:5px;font-weight:600}
+  .card label{display:flex;align-items:center;gap:6px;margin:2px 0;cursor:pointer}
+  .seg{display:inline-flex;border:1px solid #333a42;border-radius:4px;overflow:hidden;margin:2px 0 4px}
+  .seg button{padding:2px 8px;color:#aeb5bf}
+  .seg button.on{background:#f0b44c;color:#1a1408}
+  table{border-collapse:collapse;width:100%}
+  td{padding:1px 4px;vertical-align:top}
+  td:first-child{white-space:nowrap;color:#fff}
+  kbd{background:#2a2f36;border:1px solid #3a414a;border-bottom-width:2px;border-radius:3px;padding:0 4px;font-size:10.5px;font-family:inherit}
+  .lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  ul{padding-left:16px}
+</style>
+</head>
+<body>
+<h1>TickReel — 再生UI案<small>操作できる試作（回路の動きは台本どおりの模擬）</small></h1>
+
+<div id="game" class="game" tabindex="0">
+  <div class="board-wrap">
+    <div class="board-cap"><span>回路（上から見た図。実際はゲーム画面の3Dに重ねて表示）</span><span id="capR"></span></div>
+    <svg id="board" viewBox="0 0 520 280"></svg>
+  </div>
+  <div class="cross">+</div>
+
+  <div id="shud" class="shud">
+    <div><b>XYZ</b>128 64 -256</div><div><b>向き</b>北東</div><div><b>平原</b>7:05</div>
+  </div>
+
+  <div id="actionbar" class="actionbar"></div>
+  <div class="hotbar"><i class="sel"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+  <!-- 1 tick 内ログ -->
+  <div id="log" class="panel log left">
+    <div class="log-h" id="logH"><span>▾</span><span id="logTitle">tick の出来事</span></div>
+    <div class="log-b" id="logB"></div>
+  </div>
+
+  <!-- 再生バー -->
+  <div id="bar" class="panel bar pos-br">
+    <div class="row">
+      <span id="mode" class="badge b-pause">⏸ 停止中</span>
+      <span id="tick" class="tick">tick 12,001</span>
+      <span class="sp"></span>
+      <span id="rad" class="dim hc">半径 4ch</span>
+      <button class="ib" id="bFreeze" title="停止 / 再開（M）">再開</button>
+      <button class="ib" id="bCompact" title="小さくする / 戻す">▭</button>
+    </div>
+    <div class="track" id="track">
+      <div id="trBg"></div><div id="trRec"></div><div id="trFut"></div><div id="trPlayed"></div>
+      <div id="trMarks"></div><div id="trTip"></div><div id="trGhost"></div><div id="trKnob"></div>
+    </div>
+    <div class="row tl"><span id="lOld"></span><span class="sp"></span><span id="lInfo"></span><span class="sp"></span><span id="lTip"></span></div>
+    <div class="row ctrl">
+      <button class="cb hc" id="bFirst" title="記録の一番古い位置へ（Home）"><svg viewBox="0 0 16 16"><path d="M2 3h2v10H2zM9 3v10L4 8zM14 3v10L9 8z"/></svg></button>
+      <button class="cb" id="bRev" title="逆再生（[）"><svg viewBox="0 0 16 16"><path d="M12 3v10L4 8z"/></svg></button>
+      <button class="cb" id="bBack" title="1 tick 戻る（,） Shift で 10"><svg viewBox="0 0 16 16"><path d="M10 3v10L4 8zM11 3h2v10h-2z"/></svg></button>
+      <button class="cb" id="bPause" title="一時停止"><svg viewBox="0 0 16 16"><path d="M4 3h3v10H4zM9 3h3v10H9z"/></svg></button>
+      <button class="cb" id="bFwd" title="1 tick 進む（.） Shift で 10"><svg viewBox="0 0 16 16"><path d="M3 3h2v10H3zM6 3v10l6-5z"/></svg></button>
+      <button class="cb" id="bPlay" title="再生（]）"><svg viewBox="0 0 16 16"><path d="M4 3v10l8-5z"/></svg></button>
+      <button class="cb hc" id="bLast" title="記録の先端へ（End）"><svg viewBox="0 0 16 16"><path d="M2 3v10l5-5zM7 3v10l5-5zM12 3h2v10h-2z"/></svg></button>
+      <div class="spd" title="再生速度（- / =）"><button id="sDn">−</button><span id="spd">2 t/s</span><button id="sUp">+</button></div>
+      <span class="sp"></span>
+      <button class="br hc" id="bBranch" title="ここから計算し直す（Shift+B）">⑂ 分岐</button>
+    </div>
+    <div class="row chips" id="chips"></div>
+    <div class="althint" id="altHint">Alt を押している間だけ操作できます</div>
+  </div>
+
+  <div id="pill" class="panel pill pos-br" title="クリックか M で停止"><span class="dot"></span><span id="pillT"></span></div>
+</div>
+
+<div class="side">
+  <div class="card">
+    <h2>試作の設定</h2>
+    バーの位置<br>
+    <div class="seg" id="segCorner"><button data-v="tl">左上</button><button data-v="tr">右上</button><button data-v="bl">左下</button><button data-v="br">右下</button></div><br>
+    カーソル<br>
+    <div class="seg" id="segCur"><button data-v="alt">Alt を押している間だけ</button><button data-v="always">常に出す（試作用）</button></div>
+    <label><input type="checkbox" id="cCompact"> バーを小さくする</label>
+    <label><input type="checkbox" id="cLog" checked> 1 tick 内ログを出す</label>
+    <label><input type="checkbox" id="cHud" checked> Tidbit HUD を併用</label>
+    <label>範囲の半径 <input type="range" id="rRad" min="1" max="8" value="4" style="width:90px"> <span id="rRadV">4</span> チャンク</label>
+  </div>
+  <div class="card">
+    <h2>キー（案。空きの確認は実装役）</h2>
+    <table>
+      <tr><td><kbd>M</kbd></td><td>停止 / 再開（再開すると記録しながら普通に進む）</td></tr>
+      <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>1 tick 戻る / 進む（<kbd>Shift</kbd> で 10）</td></tr>
+      <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>逆再生 / 再生（もう一度押すと一時停止）</td></tr>
+      <tr><td><kbd>-</kbd> <kbd>=</kbd></td><td>速度を下げる / 上げる（0.25〜20 t/s）</td></tr>
+      <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>記録の一番古い位置 / 先端へ</td></tr>
+      <tr><td><kbd>Shift</kbd>+<kbd>B</kbd></td><td>分岐（ここから計算し直す）</td></tr>
+      <tr><td><kbd>Alt</kbd> 押下中</td><td>カーソルを出してバーを操作。<kbd>Alt</kbd>+<kbd>1</kbd>〜<kbd>7</kbd> で表示モード</td></tr>
+      <tr><td><kbd>N</kbd></td><td>詳しいタイムライン画面（段 3 のもの）</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h2>表示モードとトラックの見方</h2>
+    <span class="lg" style="background:#ff5a3c"></span>通電：信号の強さと、受電中の印（⚡・QC）<br>
+    <span class="lg" style="background:#ffd27a"></span>方向：信号が流れる向き<br>
+    <span class="lg" style="background:#5fe1ff"></span>変化順：その tick で変わったブロックと、1 tick 内の順番<br>
+    <span class="lg" style="background:#ff9b3d"></span>更新：近隣更新（橙）・形の更新（紫）・ブロックイベント（青）<br>
+    <span class="lg" style="background:#ffe066"></span>予約：あと何 tick で動くか<br>
+    <span class="lg" style="background:#7dff8a"></span>RT：ランダムtickで変わったブロック<br>
+    <span class="lg" style="background:#ffb020"></span>BUD：受電と状態が食い違うピストン<br>
+    <div style="margin-top:5px">トラック：<span class="lg" style="background:#4a525e"></span>記録済み（なぞる）<span class="lg" style="background:repeating-linear-gradient(135deg,#3a3150 0 3px,#262a31 3px 6px);margin-left:6px"></span>先端の先（計算する）。上の点は 白＝変化・緑＝RT・橙＝BUD の始まり</div>
+  </div>
+  <div class="card">
+    <h2>この案の要点</h2>
+    <ul>
+      <li>普段は隅に小さな「● 記録中」だけを出し、<kbd>M</kbd> で止めると再生バーが開く</li>
+      <li>段 1 の上中央の「停止中 tick N」はバーに統合し、Tidbit HUD のコンパス帯と重ならないようにする</li>
+      <li>バッジで「なぞり再生」（記録の範囲内）と「計算しながら再生」（先端の先）を区別する</li>
+      <li>トラックを先端より右にドラッグすると、その分を計算する（離したときに確定）</li>
+      <li>1 tick 内ログは、予約tick → ランダムtick → ブロックイベント の順に出来事を並べる（BUD の確認用）</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+/* ========== 状態 ========== */
+const SPEEDS=[0.25,0.5,1,2,5,10,20], BASE=12000, PERIOD=40, HIST=600, C=40;
+const OVS=[['sig','通電','#ff5a3c'],['dir','方向','#ffd27a'],['ord','変化順','#5fe1ff'],['flow','更新','#ff9b3d'],['sch','予約','#ffe066'],['rt','RT','#7dff8a'],['bud','BUD','#ffb020']];
+const S={t:1,tip:56,oldest:0,frozen:true,play:'pause',spd:3,acc:0,mode:'pause',
+  ov:{sig:true,dir:true,ord:true,flow:false,sch:true,rt:true,bud:true},
+  corner:'br',compact:false,cursorAlways:true,alt:false,log:true,hud:true,radius:4,ghost:null,viewLock:null};
+const $=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString('ja-JP');
+
+/* ========== 回路の台本（40 tick で 1 周） ========== */
+function stateAt(t){
+  const p=t%PERIOD, c=Math.floor(t/PERIOD);
+  const lever=p>=2&&p<33, rep=p>=4&&p<35;
+  const obs=(p>=15&&p<17)||(p>=27&&p<29)||(p>=37&&p<39);
+  const budExt=p>=15&&p<39, budPow=lever||obs;
+  const crop=(3*c+(p>=13)+(p>=25)+(p>=35))%8;
+  const sched=[];
+  if(p>=2&&p<4)sched.push({x:6,y:3,n:4-p,txt:'リピーター ON'});
+  if(p>=33&&p<35)sched.push({x:6,y:3,n:35-p,txt:'リピーター OFF'});
+  for(const g of[13,25,35])if(p>=g&&p<g+2)sched.push({x:5,y:5,n:g+2-p,txt:'オブザーバー ON'});
+  for(const g of[15,27,37])if(p>=g&&p<g+2)sched.push({x:5,y:5,n:g+2-p,txt:'オブザーバー OFF'});
+  return{p,c,lever,rep,obs,budExt,budPow,crop,sched,bud:budPow!==budExt};
+}
+function chain1(on){
+  const e=[],cells=[[2,3],[3,3],[4,3],[5,3]];let pv=[1,3];
+  cells.forEach(([x,y],i)=>{
+    e.push({k:'nc',x:pv[0],y:pv[1],to:[x,y],txt:`近隣更新 → 赤石 (${x},${y})`});
+    e.push({k:'state',x,y,txt:`赤石 ${on?0:15-i}→${on?15-i:0}`});pv=[x,y];});
+  e.push({k:'nc',x:5,y:3,to:[6,3],txt:'近隣更新 → リピーター (6,3)'});
+  e.push({k:'sch',x:6,y:3,txt:`リピーター ${on?'ON':'OFF'} を予約（2 tick 後）`});
+  return e;
+}
+function repEv(on){
+  const e=[{k:'stx',x:6,y:3,txt:`予約tick実行：リピーター`},{k:'state',x:6,y:3,txt:`リピーター ${on?'OFF→ON':'ON→OFF'}`},
+    {k:'nc',x:6,y:3,to:[7,3],txt:'近隣更新 → 赤石 (7,3)'},{k:'state',x:7,y:3,txt:`赤石 ${on?'0→15':'15→0'}`},
+    {k:'nc',x:7,y:3,to:[8,3],txt:'近隣更新 → 赤石 (8,3)'},{k:'state',x:8,y:3,txt:`赤石 ${on?'0→14':'14→0'}`},
+    {k:'nc',x:8,y:3,to:[9,3],txt:`石 (9,3) ${on?'が弱く受電':'の受電が切れる'}`}];
+  for(const y of[2,4]){e.push({k:'nc',x:9,y:3,to:[9,y],txt:`近隣更新 → ピストン (9,${y})`});
+    e.push({k:'beq',x:9,y,txt:`ピストン (9,${y})：${on?'伸びる':'縮む'}ブロックイベントを予約`});}
+  return e;
+}
+function doorEv(on){
+  const e=[];
+  for(const y of[2,4]){
+    e.push({k:'be',x:9,y,txt:`ブロックイベント実行：(9,${y}) ${on?'伸びる':'縮む（粘着で石を引く）'}`});
+    e.push({k:'state',x:9,y,txt:`ピストン extended ${on?'false→true':'true→false'}`});
+    if(on){e.push({k:'state',x:10,y,txt:'石 → ピストンヘッド'});e.push({k:'state',x:11,y,txt:'空気 → 石'});}
+    else{e.push({k:'state',x:11,y,txt:'石 → 空気'});e.push({k:'state',x:10,y,txt:'ピストンヘッド → 石'});}
+  }
+  return e;
+}
+function growEv(c,g){
+  const before=(3*c+[13,25,35].indexOf(g))%8, after=(before+1)%8;
+  return[{k:'rt',x:6,y:5,txt:`ランダムtick：作物 (6,5)`},{k:'state',x:6,y:5,txt:`作物 段階 ${before}→${after}`},
+    {k:'pp',x:6,y:5,to:[5,5],txt:'形の更新 → オブザーバー (5,5)'},{k:'sch',x:5,y:5,txt:'オブザーバー ON を予約（2 tick 後）'}];
+}
+function obsOnEv(g){
+  return[{k:'stx',x:5,y:5,txt:'予約tick実行：オブザーバー'},{k:'state',x:5,y:5,txt:'オブザーバー OFF→ON'},
+    {k:'nc',x:5,y:5,to:[4,5],txt:'近隣更新 → ピストン (4,5)'},
+    g===15?{k:'beq',x:4,y:5,txt:'(4,5) 受電 → 伸びるブロックイベントを予約'}:{k:'info',x:4,y:5,txt:'(4,5) すでに伸びている（変化なし）'},
+    {k:'sch',x:5,y:5,txt:'オブザーバー OFF を予約（2 tick 後）'}];
+}
+function obsOffEv(g){
+  return[{k:'stx',x:5,y:5,txt:'予約tick実行：オブザーバー'},{k:'state',x:5,y:5,txt:'オブザーバー ON→OFF'},
+    {k:'nc',x:5,y:5,to:[4,5],txt:'近隣更新 → ピストン (4,5)'},
+    g===39?{k:'beq',x:4,y:5,txt:'(4,5) 受電なし → 縮むブロックイベントを予約'}:{k:'info',x:4,y:5,txt:'(4,5) 準接続(QC)でまだ受電 → 伸びたまま'}];
+}
+function budMoveEv(ext){
+  return[{k:'be',x:4,y:5,txt:`ブロックイベント実行：(4,5) ${ext?'伸びる':'縮む'}`},
+    {k:'state',x:4,y:5,txt:`ピストン extended ${ext?'false→true':'true→false'}`},
+    {k:'state',x:3,y:5,txt:ext?'空気 → ピストンヘッド':'ピストンヘッド → 空気'}];
+}
+function leverEv(on){
+  return[{k:'state',x:1,y:3,txt:`レバー ${on?'OFF→ON':'ON→OFF'}`},...chain1(on),
+    {k:'bud',x:4,y:5,txt:on?'(4,5) 準接続で受電したが、更新が来ないので縮んだまま（BUD）':'(4,5) 受電が切れたが、更新が来ないので伸びたまま（BUD）'}];
+}
+function eventsAt(t){
+  const p=t%PERIOD,c=Math.floor(t/PERIOD),E=[];
+  const add=(ph,a)=>a.forEach(e=>E.push({...e,ph}));
+  if(p===4)add('st',repEv(true)); if(p===35)add('st',repEv(false));
+  for(const g of[15,27,37])if(p===g)add('st',obsOnEv(g));
+  for(const g of[17,29,39])if(p===g)add('st',obsOffEv(g));
+  for(const g of[13,25,35])if(p===g)add('rt',growEv(c,g));
+  if(p===4)add('be',doorEv(true)); if(p===35)add('be',doorEv(false));
+  if(p===15)add('be',budMoveEv(true)); if(p===39)add('be',budMoveEv(false));
+  if(p===2)add('pl',leverEv(true)); if(p===33)add('pl',leverEv(false));
+  let n=0;E.forEach(e=>{if(e.k==='state')e.n=++n});
+  return E;
+}
+
+/* ========== 盤面の描画 ========== */
+const X=x=>x*C,Y=y=>y*C;
+const ttl=s=>`<title>${s}</title>`;
+const R=(x,y,f,i=0,ex='')=>`<rect x="${X(x)+i}" y="${Y(y)+i}" width="${C-2*i}" height="${C-2*i}" fill="${f}" ${ex}/>`;
+function wireCol(v){if(!v)return'#4a1414';const k=v/15;return`rgb(${Math.round(150+105*k)},${Math.round(25+35*k)},${Math.round(18+8*k)})`}
+function wire(x,y,v){const cy=Y(y)+C/2,cx=X(x)+C/2,col=wireCol(v);
+  return`<g>${ttl(`赤石ワイヤー (${x},${y})  信号 ${v}`)}${R(x,y,'transparent')}${v?`<line x1="${X(x)}" y1="${cy}" x2="${X(x)+C}" y2="${cy}" stroke="${col}" stroke-width="14" opacity=".18"/>`:''}<line x1="${X(x)}" y1="${cy}" x2="${X(x)+C}" y2="${cy}" stroke="${col}" stroke-width="6"/><circle cx="${cx}" cy="${cy}" r="6" fill="${col}"/></g>`}
+function lever(x,y,on){const cx=X(x)+C/2,cy=Y(y)+C/2+5;
+  return`<g>${ttl(`レバー (${x},${y})  ${on?'ON':'OFF'}`)}${R(x,y,'#77787a',11,'rx="2"')}<line x1="${cx}" y1="${cy}" x2="${cx+(on?10:-10)}" y2="${cy-15}" stroke="#a07a4a" stroke-width="4" stroke-linecap="round"/><circle cx="${cx+(on?10:-10)}" cy="${cy-15}" r="3" fill="${on?'#ff6a4a':'#5a3a2a'}"/></g>`}
+function repeater(x,y,on){const cx=X(x)+C/2,cy=Y(y)+C/2,t=on?'#ff4b2e':'#5a2a22';
+  return`<g>${ttl(`リピーター (${x},${y})  東向き・遅延 1  ${on?'ON':'OFF'}`)}${R(x,y,'#b4b4b4',3,'rx="2"')}<path d="M${cx-12} ${cy-9}L${cx+13} ${cy}L${cx-12} ${cy+9}z" fill="#9a9a9a"/><circle cx="${cx-8}" cy="${cy}" r="4" fill="${t}"/><circle cx="${cx+6}" cy="${cy}" r="4" fill="${t}"/></g>`}
+function stone(x,y,t){return`<g>${ttl(t)}${R(x,y,'#8d8f92',1)}<rect x="${X(x)+8}" y="${Y(y)+9}" width="5" height="4" fill="#7a7c7f"/><rect x="${X(x)+24}" y="${Y(y)+22}" width="6" height="4" fill="#7a7c7f"/><rect x="${X(x)+14}" y="${Y(y)+29}" width="4" height="3" fill="#a2a4a7"/></g>`}
+function piston(x,y,dir,ext,t){const e=dir==='E';const fx=e?X(x)+C-9:X(x)+2;
+  return`<g>${ttl(t+(ext?'  伸びている':'  縮んでいる'))}${R(x,y,'#7c7c7c',2,'rx="2"')}<rect x="${fx}" y="${Y(y)+2}" width="7" height="${C-4}" fill="${ext?'#555':'#c49a5c'}"/>${ext?'':`<circle cx="${fx+3.5}" cy="${Y(y)+C/2}" r="3" fill="#7bbf4a"/>`}</g>`}
+function head(x,y,dir){const e=dir==='E',cy=Y(y)+C/2;
+  return`<g>${ttl('ピストンヘッド')}<rect x="${e?X(x):X(x)+8}" y="${cy-4}" width="${C-8}" height="8" fill="#a68252"/><rect x="${e?X(x)+C-9:X(x)+2}" y="${Y(y)+2}" width="7" height="${C-4}" fill="#c49a5c"/><circle cx="${e?X(x)+C-5.5:X(x)+5.5}" cy="${cy}" r="3" fill="#7bbf4a"/></g>`}
+function observer(x,y,on){const cy=Y(y)+C/2;
+  return`<g>${ttl(`オブザーバー (${x},${y})  顔は東（作物を見る）・出力は西  ${on?'ON':'OFF'}`)}${R(x,y,'#5a5a5a',2,'rx="2"')}<rect x="${X(x)+C-11}" y="${Y(y)+4}" width="9" height="${C-8}" fill="#3a3a3a"/><rect x="${X(x)+C-9}" y="${cy-8}" width="4" height="5" fill="#1d1d1d"/><rect x="${X(x)+C-9}" y="${cy+3}" width="4" height="5" fill="#1d1d1d"/><circle cx="${X(x)+8}" cy="${cy}" r="3.5" fill="${on?'#ff4b2e':'#4a2020'}"/></g>`}
+function crop(x,y,st){let s='';for(let i=0;i<3;i++){const sx=X(x)+11+i*9,h=4+st*3;s+=`<line x1="${sx}" y1="${Y(y)+34}" x2="${sx}" y2="${Y(y)+34-h}" stroke="${st===7?'#d8c050':'#5fbf3f'}" stroke-width="3" stroke-linecap="round"/>`}
+  return`<g>${ttl(`作物 (${x},${y})  成長段階 ${st}/7`)}${R(x,y,'#6b4a2b',1)}<line x1="${X(x)+2}" y1="${Y(y)+14}" x2="${X(x)+C-2}" y2="${Y(y)+14}" stroke="#5a3d22"/><line x1="${X(x)+2}" y1="${Y(y)+27}" x2="${X(x)+C-2}" y2="${Y(y)+27}" stroke="#5a3d22"/>${s}</g>`}
+const ctr=(x,y)=>[X(x)+C/2,Y(y)+C/2];
+function arrow(a,b,col,mk){const[x1,y1]=ctr(...a),[x2,y2]=ctr(...b);const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,o=7;
+  const ox=-uy*o,oy=ux*o;
+  return`<line x1="${x1+ux*10+ox}" y1="${y1+uy*10+oy}" x2="${x2-ux*12+ox}" y2="${y2-uy*12+oy}" stroke="${col}" stroke-width="2.2" marker-end="url(#${mk})"/>`}
+function txt(x,y,s,col,sz=11,anc='middle'){return`<text x="${x}" y="${y}" fill="${col}" font-size="${sz}" font-weight="700" text-anchor="${anc}" stroke="#000" stroke-width="2.6" paint-order="stroke" font-family="ui-monospace,Consolas,monospace">${s}</text>`}
+
+function boardSVG(t){
+  const s=stateAt(t),ev=eventsAt(t),O=S.ov;
+  const g1=s.lever?[15,14,13,12]:[0,0,0,0],g2=s.rep?[15,14]:[0,0];
+  const wires=[[2,3,g1[0]],[3,3,g1[1]],[4,3,g1[2]],[5,3,g1[3]],[7,3,g2[0]],[8,3,g2[1]]];
+  let o=`<defs>
+    <pattern id="gr" width="${C}" height="${C}" patternUnits="userSpaceOnUse"><rect width="${C}" height="${C}" fill="#55643f"/><path d="M${C} 0H0V${C}" fill="none" stroke="#4a5836" stroke-width="1"/></pattern>
+    <marker id="mNC" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff9b3d"/></marker>
+    <marker id="mPP" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c48bff"/></marker>
+  </defs><rect width="520" height="280" fill="url(#gr)" rx="4"/>`;
+  // ブロック
+  wires.forEach(([x,y,v])=>o+=wire(x,y,v));
+  o+=lever(1,3,s.lever)+repeater(6,3,s.rep)+stone(9,3,'石 (9,3)：ワイヤーの先で弱く受電'+(s.rep?'（受電中）':''));
+  for(const y of[2,4]){o+=piston(9,y,'E',s.rep,`ドア用 粘着ピストン (9,${y})`);
+    if(s.rep){o+=head(10,y,'E')+stone(11,y,'押し出された石')}else o+=stone(10,y,'ドアの石');}
+  o+=piston(4,5,'W',s.budExt,'BUD 検証用 粘着ピストン (4,5)  真上のマスの隣に動力 → 準接続(QC)');
+  if(s.budExt)o+=head(3,5,'W');
+  o+=observer(5,5,s.obs)+crop(6,5,s.crop);
+
+  // 表示モード
+  if(O.bud&&s.bud){const x=4,y=5;o+=`<g>${ttl(s.budPow?'受電しているのに縮んでいる（更新待ち）':'受電していないのに伸びている（更新待ち）')}<rect x="${X(x)+1}" y="${Y(y)+1}" width="${C-2}" height="${C-2}" fill="rgba(255,176,32,.12)" stroke="#ffb020" stroke-width="2.5" stroke-dasharray="5 3"/><path d="M${X(x)+3} ${Y(y)+C-3}l8-14l8 14z" fill="#ffb020"/>${txt(X(x)+11,Y(y)+C-5,'!','#1a1408',10)}</g>`;}
+  if(O.rt&&ev.some(e=>e.k==='rt')){o+=`<rect x="${X(6)+1}" y="${Y(5)+1}" width="${C-2}" height="${C-2}" fill="rgba(125,255,138,.12)" stroke="#7dff8a" stroke-width="2" stroke-dasharray="4 3"/>${txt(X(6)+C-3,Y(5)+11,'RT','#7dff8a',9,'end')}`;}
+  if(O.ord){const m={};ev.filter(e=>e.k==='state').forEach(e=>(m[`${e.x},${e.y}`]??=[]).push(e.n));
+    for(const k in m){const[x,y]=k.split(',').map(Number),ns=m[k];
+      o+=`<rect x="${X(x)+1.5}" y="${Y(y)+1.5}" width="${C-3}" height="${C-3}" fill="none" stroke="#5fe1ff" stroke-width="2"/><circle cx="${X(x)+8}" cy="${Y(y)+8}" r="7.5" fill="#5fe1ff"/><text x="${X(x)+8}" y="${Y(y)+11.5}" font-size="${ns[0]>9?8:10}" font-weight="700" text-anchor="middle" fill="#06232a" font-family="ui-monospace,Consolas,monospace">${ns[0]}${ns.length>1?'+':''}</text>`;}}
+  if(O.flow){ev.forEach(e=>{
+    if(e.k==='nc'&&e.to)o+=arrow([e.x,e.y],e.to,'#ff9b3d','mNC');
+    if(e.k==='pp'&&e.to)o+=arrow([e.x,e.y],e.to,'#c48bff','mPP');
+    if(e.k==='be'||e.k==='beq'){const[cx,cy]=ctr(e.x,e.y);o+=`<circle cx="${cx}" cy="${cy}" r="16" fill="none" stroke="#59a8ff" stroke-width="2" ${e.k==='beq'?'stroke-dasharray="3 3"':''}/>`}
+    if(e.k==='stx'){const[cx,cy]=ctr(e.x,e.y);o+=`<circle cx="${cx}" cy="${cy}" r="17" fill="none" stroke="#ffe066" stroke-width="2"/>`}
+  });}
+  if(O.sch){s.sched.forEach(q=>{o+=`<g>${ttl(`${q.txt}：あと ${q.n} tick`)}<rect x="${X(q.x)+C-24}" y="${Y(q.y)-7}" width="26" height="13" rx="3" fill="#ffe066"/><text x="${X(q.x)+C-11}" y="${Y(q.y)+3}" font-size="9.5" font-weight="700" text-anchor="middle" fill="#2a2306" font-family="ui-monospace,Consolas,monospace">あと${q.n}</text></g>`});}
+  if(O.sig){wires.forEach(([x,y,v])=>o+=txt(X(x)+C-3,Y(y)+C-4,v,v?'#fff':'#9a8a8a',10,'end'));
+    if(s.rep)o+=txt(X(9)+C/2,Y(3)+C/2+4,'⚡','#ffd84a',13);
+    for(const y of[2,4])if(s.rep)o+=`<circle cx="${X(9)+8}" cy="${Y(y)+C-8}" r="3.5" fill="#ffd84a"/>`;
+    o+=txt(X(4)+C/2+4,Y(5)+C-4,s.budPow?(s.obs?'⚡直':'⚡QC'):'QC',s.budPow?'#ffd84a':'#8a8f96',9);}
+  if(O.dir){wires.forEach(([x,y,v])=>{if(!v)return;const cx=X(x)+C/2,cy=Y(y)+C/2-10;o+=`<path d="M${cx-4} ${cy-4}L${cx+4} ${cy}L${cx-4} ${cy+4}z" fill="#ffd27a" stroke="#000" stroke-width=".8"/>`});
+    if(s.obs)o+=`<path d="M${X(4)+C-2} ${Y(5)+8}l-7 4l7 4z" fill="#ffd27a" stroke="#000" stroke-width=".8"/>`;}
+  return o;
+}
+
+/* ========== ログ ========== */
+const PH={st:'予約tick の実行',rt:'ランダムtick',be:'ブロックイベント',pl:'プレイヤー操作'};
+const KI={state:['■','#5fe1ff'],nc:['↯','#ff9b3d'],pp:['◇','#c48bff'],sch:['⏱','#ffe066'],stx:['⏱','#ffe066'],beq:['◆','#59a8ff'],be:['◆','#59a8ff'],rt:['✦','#7dff8a'],info:['·','#8b929c'],bud:['!','#ffb020']};
+const circ=n=>n<=20?String.fromCharCode(0x2460+n-1):`(${n})`;
+function renderLog(){
+  const s=stateAt(S.t),ev=eventsAt(S.t);
+  $('logTitle').textContent=`tick ${fmt(BASE+S.t)} の出来事（1 tick 内の順）`;
+  let h='';
+  if(s.bud)h+=`<div class="warn">⚠ (4,5) ピストン：${s.budPow?'受電しているのに縮んでいる':'受電していないのに伸びている'}（BUD）</div>`;
+  if(!ev.length)h+=`<div style="color:#6b737d;margin-top:3px">この tick は変化なし</div>`;
+  let cur='';
+  ev.forEach(e=>{if(e.ph!==cur){cur=e.ph;h+=`<div class="ph">${PH[cur]}</div>`}
+    const[k,col]=KI[e.k];
+    h+=`<div class="ev"><span class="k" style="color:${col}">${e.k==='state'?circ(e.n):k}</span><span style="color:${e.k==='bud'?'#ffc14d':'#d9dde3'}">${e.txt}</span><span class="c">${e.k==='state'?`(${e.x},${e.y})`:''}</span></div>`;});
+  if(s.sched.length)h+=`<div class="ph">予約中</div>`+s.sched.map(q=>`<div class="schl">⏱ ${q.txt}（あと ${q.n} tick）</div>`).join('');
+  $('logB').innerHTML=h;
+}
+
+/* ========== 再生の操作 ========== */
+let toastT;
+function toast(m){const a=$('actionbar');a.textContent=m;a.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>a.classList.remove('on'),1900)}
+const view=()=>S.viewLock??Math.max(S.tip+12,S.tip+Math.ceil((S.tip-S.oldest)*0.22));
+function forward(){if(S.t<S.tip){S.t++;S.mode='trace'}else{S.t++;S.tip=S.t;S.mode='compute';S.oldest=Math.max(S.oldest,S.tip-HIST)}}
+function backward(){if(S.t>S.oldest){S.t--;S.mode='rev';return true}return false}
+function needFrozen(){if(!S.frozen){toast('停止中ではありません（M で停止）');return false}return true}
+function stepF(n){if(!needFrozen())return;S.play='pause';for(let i=0;i<n;i++)forward();render()}
+function stepB(n){if(!needFrozen())return;S.play='pause';let d=0;for(let i=0;i<n;i++)if(backward())d++;if(d<n)toast('記録の一番古い位置です');render()}
+function togglePlay(dir){if(!needFrozen())return;S.play=S.play===dir?'pause':dir;S.acc=0;render()}
+function speed(d){S.spd=Math.min(SPEEDS.length-1,Math.max(0,S.spd+d));render()}
+function seek(tg){if(!needFrozen())return;tg=Math.max(S.oldest,tg);
+  if(tg>S.tip){toast(`先端の先 ${tg-S.tip} tick を計算しました`);S.tip=tg;S.oldest=Math.max(S.oldest,S.tip-HIST);S.mode='compute'}
+  else S.mode=tg<S.t?'rev':'trace';
+  S.t=tg;render()}
+function branch(){if(!needFrozen())return;if(S.t>=S.tip){toast('先端にいるので分岐は不要です');return}
+  const d=S.tip-S.t;S.tip=S.t;S.play='pause';toast(`分岐：この先の記録 ${d} tick を捨てました。ここから計算し直します`);render()}
+function toggleFreeze(){
+  if(S.frozen){if(S.t<S.tip){toast(`記録の途中から再開：先の ${S.tip-S.t} tick を捨てて計算し直します`);S.tip=S.t}
+    else toast('再開しました（記録しながら進みます）');S.frozen=false;S.play='pause'}
+  else{S.frozen=true;S.mode='pause';toast('停止しました')}
+  render()}
+
+setInterval(()=>{
+  if(!S.frozen){S.t++;S.tip=S.t;S.oldest=Math.max(S.oldest,S.tip-HIST);render();return}
+  if(S.play==='pause')return;
+  S.acc+=SPEEDS[S.spd]/20;let ch=false;
+  while(S.acc>=1){S.acc-=1;
+    if(S.play==='play'){forward();ch=true}
+    else{if(!backward()){S.play='pause';S.mode='pause';toast('記録の一番古い位置に着きました');ch=true;break}ch=true}}
+  if(ch)render();
+},50);
+
+/* ========== 再生バーの描画 ========== */
+function cursorOn(){return S.cursorAlways||S.alt}
+function renderBar(){
+  const bar=$('bar'),pill=$('pill');
+  bar.className=`panel bar pos-${S.corner}${S.compact?' compact':''}${cursorOn()?' live':' locked'}`;
+  bar.style.display=S.frozen?'':'none';
+  pill.className=`panel pill pos-${S.corner}`;pill.style.display=S.frozen?'none':'';
+  $('pillT').textContent=`記録中  tick ${fmt(BASE+S.t)}  ·  M で停止`;
+  $('game').classList.toggle('captured',!cursorOn());
+  // バッジ
+  let m,c;
+  if(S.play==='play'){if(S.t<S.tip){m='▶ なぞり再生';c='b-trace'}else{m='▶ 計算しながら再生';c='b-compute'}}
+  else if(S.play==='reverse'){m='◀ 逆再生';c='b-rev'}
+  else{m=S.t<S.tip?'⏸ 停止中（記録の途中）':'⏸ 停止中（先端）';c='b-pause'}
+  const md=$('mode');md.textContent=m;md.className='badge '+c;
+  $('tick').textContent=`tick ${fmt(BASE+S.t)}`;
+  $('rad').textContent=`半径 ${S.radius}ch`;
+  $('bFreeze').textContent=S.frozen?'再開 M':'停止 M';
+  // トラック
+  const v0=S.oldest,v1=view(),W=v1-v0||1,pc=t=>((t-v0)/W*100);
+  const set=(id,l,w)=>{const e=$(id);e.style.left=l+'%';e.style.width=w+'%'};
+  set('trRec',0,pc(S.tip));set('trPlayed',0,pc(S.t));set('trFut',pc(S.tip),100-pc(S.tip));
+  $('trTip').style.left=pc(S.tip)+'%';$('trKnob').style.left=pc(S.t)+'%';
+  const g=$('trGhost');if(S.ghost!=null){g.style.display='block';g.style.left=pc(S.ghost)+'%'}else g.style.display='none';
+  let mk='';for(let t=Math.max(v0,0);t<=S.tip;t++){const p=t%PERIOD;let col=null;
+    if(p===13||p===25||p===35)col='#7dff8a';else if(p===2||p===33)col='#ffb020';else if([4,15,17,27,29,37,39].includes(p))col='#cfd4da';
+    if(col)mk+=`<span style="left:${pc(t)}%;background:${col}"></span>`;}
+  $('trMarks').innerHTML=mk;
+  $('lOld').textContent=fmt(BASE+S.oldest);$('lTip').textContent=`先端 ${fmt(BASE+S.tip)}`;
+  $('lInfo').textContent=S.ghost!=null?`→ ${fmt(BASE+S.ghost)}（離すと計算）`:(S.t<S.tip?`先端まで ${S.tip-S.t} tick`:'');
+  // ボタン
+  $('bPlay').classList.toggle('on',S.play==='play');$('bRev').classList.toggle('on',S.play==='reverse');
+  $('bPause').classList.toggle('on',S.play==='pause');
+  $('bBranch').disabled=S.t>=S.tip;$('bFirst').disabled=S.t<=S.oldest;$('bBack').disabled=S.t<=S.oldest;
+  const sp=SPEEDS[S.spd];$('spd').textContent=`${sp} t/s`;
+  $('chips').innerHTML=OVS.map(([k,l,col],i)=>`<button class="chip${S.ov[k]?' on':''}" data-k="${k}" title="Alt+${i+1}"><i style="background:${col}"></i>${l}</button>`).join('');
+  $('altHint').textContent=cursorOn()?(S.cursorAlways?'カーソル常時表示（試作用）':'Alt を離すと視点操作に戻ります'):'Alt を押している間だけ操作できます';
+}
+function layout(){
+  const right=S.corner.endsWith('r');
+  $('log').className=`panel log ${right?'left':'right'}${$('log').classList.contains('fold')?' fold':''}`;
+  $('log').style.display=S.log?'':'none';
+  $('shud').style.display=S.hud?'':'none';
+  $('shud').className='shud'+(S.corner==='tl'?' right':'');
+}
+function render(){
+  $('board').innerHTML=boardSVG(S.t);
+  $('capR').textContent=`範囲：半径 ${S.radius} チャンク`;
+  renderBar();layout();if(S.log)renderLog();
+  document.querySelectorAll('#segCorner button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.corner));
+  document.querySelectorAll('#segCur button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='always')===S.cursorAlways));
+}
+
+/* ========== 入力 ========== */
+$('bFirst').onclick=()=>seek(S.oldest);$('bLast').onclick=()=>seek(S.tip);
+$('bRev').onclick=()=>togglePlay('reverse');$('bPlay').onclick=()=>togglePlay('play');
+$('bPause').onclick=()=>{S.play='pause';render()};
+$('bBack').onclick=e=>stepB(e.shiftKey?10:1);$('bFwd').onclick=e=>stepF(e.shiftKey?10:1);
+$('sDn').onclick=()=>speed(-1);$('sUp').onclick=()=>speed(1);
+$('bBranch').onclick=branch;$('bFreeze').onclick=toggleFreeze;$('pill').onclick=toggleFreeze;
+$('bCompact').onclick=()=>{S.compact=!S.compact;$('cCompact').checked=S.compact;render()};
+$('chips').onclick=e=>{const b=e.target.closest('.chip');if(b){S.ov[b.dataset.k]=!S.ov[b.dataset.k];render()}};
+$('logH').onclick=()=>{$('log').classList.toggle('fold')};
+
+// トラック（ドラッグでシーク。記録の範囲内はその場で、先端の先は離したときに計算）
+const tr=$('track');let drag=false;
+function scrub(e,fin){const r=tr.getBoundingClientRect(),f=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));
+  const v0=S.oldest,v1=view(),tg=Math.round(v0+f*(v1-v0));
+  if(tg<=S.tip){S.ghost=null;if(tg!==S.t){S.play='pause';S.mode=tg<S.t?'rev':'trace';S.t=tg}}
+  else{S.ghost=tg;if(fin){S.ghost=null;S.viewLock=null;seek(tg);return}}
+  render()}
+tr.addEventListener('pointerdown',e=>{if(!S.frozen)return;drag=true;S.viewLock=view();tr.setPointerCapture(e.pointerId);scrub(e,false)});
+tr.addEventListener('pointermove',e=>{if(drag)scrub(e,false)});
+tr.addEventListener('pointerup',e=>{if(!drag)return;drag=false;scrub(e,true);S.viewLock=null;render()});
+
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT')return;
+  if(e.key==='Alt'){e.preventDefault();if(!S.alt){S.alt=true;render()}return}
+  const k=e.code;let h=true;
+  if(e.altKey&&/^Digit[1-7]$/.test(k)){const o=OVS[+k.slice(5)-1][0];S.ov[o]=!S.ov[o];render()}
+  else if(k==='KeyM')toggleFreeze();
+  else if(k==='Period')stepF(e.shiftKey?10:1);
+  else if(k==='Comma')stepB(e.shiftKey?10:1);
+  else if(k==='BracketRight')togglePlay('play');
+  else if(k==='BracketLeft')togglePlay('reverse');
+  else if(k==='Minus')speed(-1);
+  else if(k==='Equal')speed(1);
+  else if(k==='Home')seek(S.oldest);
+  else if(k==='End')seek(S.tip);
+  else if(k==='KeyB'&&e.shiftKey)branch();
+  else if(k==='KeyN')toast('詳しいタイムライン画面（段 3）を開く');
+  else h=false;
+  if(h)e.preventDefault();
+});
+document.addEventListener('keyup',e=>{if(e.key==='Alt'){e.preventDefault();S.alt=false;render()}});
+window.addEventListener('blur',()=>{if(S.alt){S.alt=false;render()}});
+
+// 設定
+$('segCorner').onclick=e=>{const b=e.target.closest('button');if(b){S.corner=b.dataset.v;render()}};
+$('segCur').onclick=e=>{const b=e.target.closest('button');if(b){S.cursorAlways=b.dataset.v==='always';render()}};
+$('cCompact').onchange=e=>{S.compact=e.target.checked;render()};
+$('cLog').onchange=e=>{S.log=e.target.checked;render()};
+$('cHud').onchange=e=>{S.hud=e.target.checked;render()};
+$('rRad').oninput=e=>{S.radius=+e.target.value;$('rRadV').textContent=S.radius;render()};
+
+render();
+toast('M で停止 / 再開、[ ] で逆再生 / 再生、, . でコマ送り');
+</script>
+</body>
+</html>

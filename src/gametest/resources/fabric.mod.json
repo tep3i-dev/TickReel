@@ -1,0 +1,34 @@
+{
+	"schemaVersion": 1,
+	"id": "tickreel-gametest",
+	"version": "1.0.0",
+	"name": "TickReel gametest",
+	"environment": "client",
+	"entrypoints": {
+		"fabric-client-gametest": [
+			"io.github.tep3idev.tickreel.gametest.TickReelScreenshotTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelBarMouseTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelKeysTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelCheatSheetTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelRewindTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelReopenTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelPlaybackTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelClockTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelRandomTickTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelEventsTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelUpdatesTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelOverlayTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelDemoCircuitTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelStudyCircuitTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelMovingPistonTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelEntityDoorTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelReadmeShotTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelReadmeClipShotTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelReadmeVideoShotTest",
+			"io.github.tep3idev.tickreel.gametest.TickReelStudyShotTest"
+		]
+	},
+	"depends": {
+		"tickreel": "*"
+	}
+}

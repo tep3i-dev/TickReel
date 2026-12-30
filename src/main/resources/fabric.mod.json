@@ -1,0 +1,40 @@
+{
+	"schemaVersion": 1,
+	"id": "tickreel",
+	"version": "${version}",
+	"name": "TickReel",
+	"description": "Pause ticks and step redstone circuits forward and backward, one tick at a time. Singleplayer only.",
+	"authors": [
+		"tep3i-dev"
+	],
+	"contact": {
+		"sources": "https://github.com/tep3i-dev/TickReel",
+		"issues": "https://github.com/tep3i-dev/TickReel/issues"
+	},
+	"license": "MIT",
+	"icon": "assets/tickreel/icon.png",
+	"environment": "client",
+	"mixins": [
+		"tickreel.mixins.json"
+	],
+	"entrypoints": {
+		"main": [
+			"io.github.tep3idev.tickreel.TickReel"
+		],
+		"client": [
+			"io.github.tep3idev.tickreel.client.TickReelClient"
+		],
+		"modmenu": [
+			"io.github.tep3idev.tickreel.client.TickReelModMenu"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4.1",
+		"java": ">=25",
+		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
+	}
+}
