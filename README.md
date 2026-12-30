@@ -6,7 +6,7 @@ A Fabric mod that pauses Minecraft's ticks so you can **step redstone circuits f
 
 See at a glance which blocks changed and in what order, how long until each scheduled tick fires, and which pistons should have moved but didn't (quasi-connectivity).
 
-https://github.com/user-attachments/assets/f039857b-825c-4f25-838d-643c886a43ea
+https://github.com/user-attachments/assets/b759fb0f-22b1-4357-b4cf-2d9c9a54f547
 
 Circuit: SacredRedstone's 3x3 piston door ([original video](https://www.youtube.com/watch?v=rH34dMlb1Q8), [how it works](docs/study/smallest-3x3.md) in Japanese)
 
