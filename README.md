@@ -1,10 +1,10 @@
 # TickReel
 
+[![GitHub Releases](https://img.shields.io/github/v/release/tep3i-dev/TickReel?label=GitHub%20Releases)](https://github.com/tep3i-dev/TickReel/releases)
+
 **English** | [日本語](README.ja.md)
 
 A Fabric mod that pauses Minecraft's ticks so you can **step redstone circuits forward and backward, one tick at a time**. Singleplayer only.
-
-[![GitHub Releases](https://img.shields.io/github/v/release/tep3i-dev/TickReel?label=GitHub%20Releases)](https://github.com/tep3i-dev/TickReel/releases)
 
 See at a glance which blocks changed and in what order, how long until each scheduled tick fires, and which pistons should have moved but didn't (quasi-connectivity).
 

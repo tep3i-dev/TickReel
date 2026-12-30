@@ -1,10 +1,10 @@
 # TickReel
 
+[![GitHub Releases](https://img.shields.io/github/v/release/tep3i-dev/TickReel?label=GitHub%20Releases)](https://github.com/tep3i-dev/TickReel/releases)
+
 [English](README.md) | **日本語**
 
 Minecraft の時間（tick）を止めて、レッドストーン回路を **1 tick ずつ進めたり戻したり** できる Fabric mod です。シングルプレイ専用です。
-
-[![GitHub Releases](https://img.shields.io/github/v/release/tep3i-dev/TickReel?label=GitHub%20Releases)](https://github.com/tep3i-dev/TickReel/releases)
 
 どのブロックがどの順番で変わったか、予約 tick があと何 tick で動くか、準接続（QC）で「動くはずなのに動いていない」ピストンはどれかが、ひと目で分かります。
 
